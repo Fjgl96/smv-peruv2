@@ -40,7 +40,7 @@ def test_returns_none_when_cache_missing_and_network_fails(monkeypatch, tmp_path
     monkeypatch.setattr("smv_peru.client._SMV_OPENER.open", fake_open)
     # Saltamos los sleeps del backoff para que el test sea rápido.
     monkeypatch.setattr("time.sleep", lambda *a, **kw: None)
-    result = _call_smv("obtener_BalanceGeneral", 2099, "A", "C", tmp_path)
+    result = _call_smv("obtener_BalanceGeneral", 2024, "A", "C", tmp_path)
     assert result is None
 
 
@@ -103,7 +103,7 @@ def test_retries_on_transient_network_failure(monkeypatch, tmp_path):
 
     monkeypatch.setattr("smv_peru.client._SMV_OPENER.open", flaky_open)
     monkeypatch.setattr("time.sleep", lambda *a, **kw: None)
-    result = _call_smv("obtener_BalanceGeneral", 2099, "A", "C", tmp_path)
+    result = _call_smv("obtener_BalanceGeneral", 2024, "A", "C", tmp_path)
     assert call_count["n"] == 3
     assert result == []
 
@@ -123,7 +123,7 @@ def test_rechaza_respuesta_de_host_distinto(monkeypatch, tmp_path):
 
     monkeypatch.setattr("smv_peru.client._SMV_OPENER.open", attacker_open)
     monkeypatch.setattr("time.sleep", lambda *a, **kw: None)
-    result = _call_smv("obtener_BalanceGeneral", 2099, "A", "C", tmp_path)
+    result = _call_smv("obtener_BalanceGeneral", 2024, "A", "C", tmp_path)
     assert result is None
     # Verificar que NO se escribió cache envenenado
-    assert not (tmp_path / "obtener_BalanceGeneral_2099_C_A.json.gz").exists()
+    assert not (tmp_path / "obtener_BalanceGeneral_2024_C_A.json.gz").exists()

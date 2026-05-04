@@ -57,6 +57,7 @@ import os
 import re
 import sys
 import threading
+import traceback
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -577,11 +578,11 @@ def _make_progress_writer(total: int, label: str):
         with lock:
             state["done"] += 1
             n = state["done"]
-        filled = int(width * n / total)
-        bar = "█" * filled + "·" * (width - filled)
-        end = "\n" if n >= total else ""
-        sys.stderr.write(f"\r{label} [{bar}] {n}/{total}{end}")
-        sys.stderr.flush()
+            filled = int(width * n / total)
+            bar = "█" * filled + "·" * (width - filled)
+            end = "\n" if n >= total else ""
+            sys.stderr.write(f"\r{label} [{bar}] {n}/{total}{end}")
+            sys.stderr.flush()
 
     return tick
 
@@ -680,11 +681,13 @@ def _safe_div_abs(num, den):
 
 
 def _validate_fiscal_year(value, name: str) -> None:
-    """Levanta ValueError si value no es un int en [1990, 2100]. SMV no
-    publica datos antes de 1999 y un año >2100 es claramente erróneo."""
-    if not isinstance(value, int) or not (1990 <= value <= 2100):
+    """Levanta ValueError si value no es un int en [1990, año_actual+1]. SMV no
+    publica datos antes de 1999; aceptar un año futuro cercano cubre ejercicios
+    en curso, pero rechaza typos evidentes como 2199."""
+    max_year = datetime.now(tz=timezone.utc).year + 1
+    if not isinstance(value, int) or not (1990 <= value <= max_year):
         raise ValueError(
-            f"{name} debe ser un entero entre 1990 y 2100, recibido: {value!r}"
+            f"{name} debe ser un entero entre 1990 y {max_year}, recibido: {value!r}"
         )
 
 
@@ -711,8 +714,10 @@ def _extract_raw_accounts(rows: list[dict],
         try:
             monto = float(v)
         except (TypeError, ValueError):
+            logger.debug("raw_accounts: cuenta %s tiene monto no numérico (%r), ignorada", codigo, v)
             continue
         if monto == 0:
+            logger.debug("raw_accounts: cuenta %s tiene monto cero, ignorada", codigo)
             continue
         nombre = (r.get('DescripcionCuenta') or '').strip() or codigo
         raw[codigo] = {"nombre": nombre, "monto": monto}
@@ -769,6 +774,12 @@ def _subtract_rows(rows_qn: list[dict], rows_qn_minus_1: list[dict]) -> list[dic
             new_row['Monto1'] = new_m1
             result.append(new_row)
         else:
+            if prev_row is None:
+                logger.debug(
+                    "_subtract_rows: cuenta %s/%s solo presente en Qn (no en Q(n-1)), "
+                    "se conserva YTD tal cual",
+                    clave[0], clave[1],
+                )
             result.append(r)
     return result
 
@@ -1292,6 +1303,13 @@ def _apply_ltm_2d(periods: list[dict]) -> None:
         stock_4q_ago = by_key.get(_quarter_offset(y, q, 4))
 
         if any(pp is None for pp in prev) or stock_4q_ago is None:
+            missing_offsets = [i for i, pp in enumerate(prev, 1) if pp is None]
+            if stock_4q_ago is None:
+                missing_offsets.append(4)
+            logger.debug(
+                "_apply_ltm_2d: %dQ%d sin LTM — faltan trimestres offset %s",
+                y, q, missing_offsets,
+            )
             for m in _LTM_FIELDS_2D:
                 p[m] = None
             continue
@@ -1390,6 +1408,13 @@ def _apply_ltm_2f(periods: list[dict]) -> None:
         stock_4q_ago = by_key.get(_quarter_offset(y, q, 4))
 
         if any(pp is None for pp in prev) or stock_4q_ago is None:
+            missing_offsets = [i for i, pp in enumerate(prev, 1) if pp is None]
+            if stock_4q_ago is None:
+                missing_offsets.append(4)
+            logger.debug(
+                "_apply_ltm_2f: %dQ%d sin LTM — faltan trimestres offset %s",
+                y, q, missing_offsets,
+            )
             for m in _LTM_FIELDS_2F:
                 p[m] = None
             continue
@@ -1652,7 +1677,10 @@ def fetch_eeff(
                 try:
                     results[key] = fut.result()
                 except Exception as e:
-                    logger.warning(f"Llamada SOAP falló para {key}: {e}")
+                    logger.error(
+                        "Error inesperado en llamada SOAP para %s: %s\n%s",
+                        key, e, traceback.format_exc(),
+                    )
                     results[key] = None
                 tick()
     else:
@@ -1719,8 +1747,9 @@ def fetch_eeff(
                         try:
                             results[key] = fut.result()
                         except Exception as e:
-                            logger.warning(
-                                f"Llamada SOAP de fallback falló para {key}: {e}"
+                            logger.error(
+                                "Error inesperado en llamada SOAP de fallback para %s: %s\n%s",
+                                key, e, traceback.format_exc(),
                             )
                             results[key] = None
                         tick2()
