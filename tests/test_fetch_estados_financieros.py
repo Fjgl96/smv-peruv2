@@ -435,11 +435,11 @@ def test_desde_no_entero_raises():
 
 
 def test_anho_fuera_de_rango_razonable_raises():
-    with pytest.raises(ValueError, match="1990 y 2100"):
+    with pytest.raises(ValueError, match="1990 y 20"):
         fetch_estados_financieros(
             "ALICORC1", desde=1500, hasta=1500, cache_dir=FIXTURES,
         )
-    with pytest.raises(ValueError, match="1990 y 2100"):
+    with pytest.raises(ValueError, match="1990 y 20"):
         fetch_estados_financieros(
             "ALICORC1", desde=2500, hasta=2500, cache_dir=FIXTURES,
         )

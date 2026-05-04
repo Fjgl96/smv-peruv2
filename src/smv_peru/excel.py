@@ -420,7 +420,7 @@ def _populate_eeff_sheet(ws, periods: list[dict], ticker: str | None) -> None:
                     cell.value = "—"
                     cell.alignment = right_align
                 else:
-                    cell.value = value
+                    cell.value = _safe_text(value)
                     if num_fmt:
                         cell.number_format = num_fmt
                     cell.alignment = right_align
